@@ -1,9 +1,6 @@
 import { UIButton } from '../ui/Button.js';
-import { SaveManager, isVerticalLayout } from '../systems/SaveManager.js';
+import { SaveManager } from '../systems/SaveManager.js';
 import { AudioManager } from '../systems/AudioManager.js';
-
-const LAYOUT_MODES = ['auto', 'horizontal', 'vertical'];
-const LAYOUT_LABELS = { auto: 'Auto', horizontal: 'Horiz', vertical: 'Vert' };
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -22,7 +19,7 @@ export class MenuScene extends Phaser.Scene {
     const w = this.scale.width;
     const h = this.scale.height;
     const settings = SaveManager.getSettings();
-    const isNarrow = isVerticalLayout(w, h, settings.layoutMode) || w < 600;
+    const isNarrow = h > w || w < 600;
 
     // Subtle decorative background grid
     const gfx = this.add.graphics();
@@ -67,7 +64,7 @@ export class MenuScene extends Phaser.Scene {
     this.add.existing(scenarioBtn);
 
     // Settings panel
-    const panelW = Math.min(520, w - 24);
+    const panelW = Math.min(440, w - 24);
     const panelY = Math.min(h - 105, btnY1 + 190);
     const panel = this.add.rectangle(w / 2, panelY, panelW, 130, 0x111827, 0.9);
     panel.setStrokeStyle(1.5, 0x374151);
@@ -78,12 +75,11 @@ export class MenuScene extends Phaser.Scene {
       color: '#9ca3af'
     }).setOrigin(0.5);
 
-    const sBtnW = Math.floor((panelW - 50) / 4);
-    const sSpacing = sBtnW + 8;
-    const sStartX = w / 2 - 1.5 * sSpacing;
+    const sBtnW = Math.floor((panelW - 44) / 3);
+    const sSpacing = sBtnW + 10;
 
-    const ghostBtn = new UIButton(this, sStartX, panelY + 10, sBtnW, 40, `Ghosts: ${settings.ghostEffect ? 'ON' : 'OFF'}`, {
-      fontSize: isNarrow ? '10px' : '12px',
+    const ghostBtn = new UIButton(this, w / 2 - sSpacing, panelY + 10, sBtnW, 40, `Ghosts: ${settings.ghostEffect ? 'ON' : 'OFF'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.ghostEffect = !settings.ghostEffect;
         SaveManager.saveSettings(settings);
@@ -92,8 +88,8 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(ghostBtn);
 
-    const muteBtn = new UIButton(this, sStartX + sSpacing, panelY + 10, sBtnW, 40, `Sound: ${settings.muted ? 'OFF' : 'ON'}`, {
-      fontSize: isNarrow ? '10px' : '12px',
+    const muteBtn = new UIButton(this, w / 2, panelY + 10, sBtnW, 40, `Sound: ${settings.muted ? 'OFF' : 'ON'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.muted = !settings.muted;
         AudioManager.setMuted(settings.muted);
@@ -103,8 +99,8 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(muteBtn);
 
-    const fpsBtn = new UIButton(this, sStartX + sSpacing * 2, panelY + 10, sBtnW, 40, `FPS: ${settings.showFps ? 'ON' : 'OFF'}`, {
-      fontSize: isNarrow ? '10px' : '12px',
+    const fpsBtn = new UIButton(this, w / 2 + sSpacing, panelY + 10, sBtnW, 40, `FPS: ${settings.showFps ? 'ON' : 'OFF'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.showFps = !settings.showFps;
         SaveManager.saveSettings(settings);
@@ -112,17 +108,6 @@ export class MenuScene extends Phaser.Scene {
       }
     });
     this.add.existing(fpsBtn);
-
-    const layoutBtn = new UIButton(this, sStartX + sSpacing * 3, panelY + 10, sBtnW, 40, `View: ${LAYOUT_LABELS[settings.layoutMode] || 'Auto'}`, {
-      fontSize: isNarrow ? '10px' : '12px',
-      onClick: () => {
-        const idx = (LAYOUT_MODES.indexOf(settings.layoutMode) + 1) % LAYOUT_MODES.length;
-        settings.layoutMode = LAYOUT_MODES[idx];
-        SaveManager.saveSettings(settings);
-        this._renderLayout();
-      }
-    });
-    this.add.existing(layoutBtn);
 
     const hint = isNarrow
       ? 'Touch drag to paint • Two fingers to zoom'

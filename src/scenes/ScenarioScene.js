@@ -1,13 +1,14 @@
 import { SandboxScene } from './SandboxScene.js';
 import { SCENARIOS } from '../data/scenarios.js';
 import { PERSON_STATE } from '../ai/PersonAI.js';
-import { SaveManager, isVerticalLayout } from '../systems/SaveManager.js';
+import { SaveManager } from '../systems/SaveManager.js';
 import { AudioManager } from '../systems/AudioManager.js';
 import { CONFIG } from '../data/config.js';
 
 export class ScenarioScene extends SandboxScene {
   constructor() {
     super('ScenarioScene');
+    this.useFixedGrid = true;
   }
 
   initMode(data) {
@@ -72,7 +73,7 @@ export class ScenarioScene extends SandboxScene {
   _updateScenarioHUD() {
     if (!this.scenarioHudText) return;
     const timeLeft = Math.max(0, this.scenario.duration - this.elapsed);
-    const isVert = isVerticalLayout(this.scale.width, this.scale.height, this.settings?.layoutMode);
+    const isVert = this.scale.height > this.scale.width;
     if (isVert || this.scale.width < 900) {
       this.scenarioHudText.setText(
         `${this.scenario.name} | Goal: ${this.scenario.targetSurvivors}+ | ${timeLeft.toFixed(0)}s | Bud: ${this.budgetRemaining}`

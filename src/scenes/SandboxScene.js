@@ -7,7 +7,7 @@ import { PERSON_STATE } from '../ai/PersonAI.js';
 import { Toolbar } from '../ui/Toolbar.js';
 import { UIPopup } from '../ui/Popup.js';
 import { AudioManager } from '../systems/AudioManager.js';
-import { SaveManager, isVerticalLayout } from '../systems/SaveManager.js';
+import { SaveManager } from '../systems/SaveManager.js';
 
 export class SandboxScene extends Phaser.Scene {
   constructor(key = 'SandboxScene') {
@@ -18,7 +18,22 @@ export class SandboxScene extends Phaser.Scene {
     this.settings = SaveManager.getSettings();
     AudioManager.setMuted(this.settings.muted);
 
-    this.world = new World(CONFIG.GRID_WIDTH, CONFIG.GRID_HEIGHT);
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const isPortrait = h > w;
+
+    if (!this.useFixedGrid && isPortrait) {
+      const topH = 50;
+      const tbH = Toolbar.getHeightForSize(w, h);
+      const availH = Math.max(180, h - topH - tbH);
+      this.gridW = 180;
+      this.gridH = Math.max(180, Math.round(180 * (availH / w)));
+    } else {
+      this.gridW = CONFIG.GRID_WIDTH;
+      this.gridH = CONFIG.GRID_HEIGHT;
+    }
+
+    this.world = new World(this.gridW, this.gridH);
     this.people = [];
     this.deadCount = 0;
 
@@ -34,14 +49,13 @@ export class SandboxScene extends Phaser.Scene {
     this.topHudH = 36;
     this.toolbarH = 108;
 
-    // Create or reuse Phaser CanvasTexture for crisp pixelArt rendering
+    // Create Phaser CanvasTexture matching grid dimensions
     if (this.textures.exists('world_tex')) {
-      this.canvasTex = this.textures.get('world_tex');
-    } else {
-      this.canvasTex = this.textures.createCanvas('world_tex', CONFIG.GRID_WIDTH, CONFIG.GRID_HEIGHT);
+      this.textures.remove('world_tex');
     }
+    this.canvasTex = this.textures.createCanvas('world_tex', this.gridW, this.gridH);
     this.ctx = this.canvasTex.getContext();
-    this.imgData = this.ctx.createImageData(CONFIG.GRID_WIDTH, CONFIG.GRID_HEIGHT);
+    this.imgData = this.ctx.createImageData(this.gridW, this.gridH);
     this.uint32Pixels = new Uint32Array(this.imgData.data.buffer);
 
     this.worldImage = this.add.image(0, 0, 'world_tex').setOrigin(0);
@@ -60,7 +74,6 @@ export class SandboxScene extends Phaser.Scene {
       initialElement: this.selectedElement,
       allowedElements: this.allowedElements || null,
       muted: this.settings.muted,
-      layoutMode: this.settings.layoutMode,
       onSelectElement: (id) => { this.selectedElement = id; },
       onBrushSizeChange: (size) => { this.brushSize = size; },
       onSpeedChange: (spd) => { this.simSpeed = spd; },
@@ -82,14 +95,6 @@ export class SandboxScene extends Phaser.Scene {
         this.settings.showFps = !this.settings.showFps;
         SaveManager.saveSettings(this.settings);
         this.fpsText.setVisible(this.settings.showFps);
-      },
-      onToggleLayout: () => {
-        const modes = ['auto', 'horizontal', 'vertical'];
-        const next = modes[(modes.indexOf(this.settings.layoutMode) + 1) % modes.length];
-        this.settings.layoutMode = next;
-        SaveManager.saveSettings(this.settings);
-        this.toolbar.layout(this.scale.width, this.scale.height, next);
-        this._layoutWorldAndHUD();
       },
       onMenu: () => this.scene.start('MenuScene')
     });
@@ -114,9 +119,10 @@ export class SandboxScene extends Phaser.Scene {
    * Override in ScenarioScene to populate starting world and objective HUD.
    */
   initMode() {
-    for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
-      for (let y = 165; y < CONFIG.GRID_HEIGHT; y++) {
-        this.world.setCell(x, y, y < 169 ? ELEM.DIRT : ELEM.STONE);
+    const floorTop = this.gridH - 15;
+    for (let x = 0; x < this.gridW; x++) {
+      for (let y = floorTop; y < this.gridH; y++) {
+        this.world.setCell(x, y, y < floorTop + 4 ? ELEM.DIRT : ELEM.STONE);
       }
     }
   }
@@ -156,9 +162,9 @@ export class SandboxScene extends Phaser.Scene {
   _layoutWorldAndHUD() {
     const w = this.scale.width;
     const h = this.scale.height;
-    const isVertical = isVerticalLayout(w, h, this.settings.layoutMode);
+    const isVertical = h > w;
 
-    this.toolbarH = Toolbar.getHeightForSize(w, h, this.settings.layoutMode);
+    this.toolbarH = Toolbar.getHeightForSize(w, h);
     this.topHudH = isVertical ? 50 : 34;
 
     // Position top HUD
@@ -184,13 +190,13 @@ export class SandboxScene extends Phaser.Scene {
     // Fit world grid crisply in available space
     const availH = Math.max(120, h - this.topHudH - this.toolbarH);
     if (!isVertical && h >= 550) {
-      this.worldScale = Math.min(w / CONFIG.GRID_WIDTH, h / CONFIG.GRID_HEIGHT);
-      this.worldOffsetX = (w - CONFIG.GRID_WIDTH * this.worldScale) / 2;
-      this.worldOffsetY = (h - CONFIG.GRID_HEIGHT * this.worldScale) / 2;
+      this.worldScale = Math.min(w / this.gridW, h / this.gridH);
+      this.worldOffsetX = (w - this.gridW * this.worldScale) / 2;
+      this.worldOffsetY = (h - this.gridH * this.worldScale) / 2;
     } else {
-      this.worldScale = Math.min(w / CONFIG.GRID_WIDTH, availH / CONFIG.GRID_HEIGHT);
-      this.worldOffsetX = (w - CONFIG.GRID_WIDTH * this.worldScale) / 2;
-      this.worldOffsetY = this.topHudH + (availH - CONFIG.GRID_HEIGHT * this.worldScale) / 2;
+      this.worldScale = Math.min(w / this.gridW, availH / this.gridH);
+      this.worldOffsetX = (w - this.gridW * this.worldScale) / 2;
+      this.worldOffsetY = this.topHudH + (availH - this.gridH * this.worldScale) / 2;
     }
 
     this.worldImage.setPosition(this.worldOffsetX, this.worldOffsetY);
@@ -358,8 +364,8 @@ export class SandboxScene extends Phaser.Scene {
     if (tool === ELEM.TOOL_PERSON) {
       if (this.people.length < CONFIG.MAX_PEOPLE && this.personSpawnCooldown <= 0) {
         this.people.push(new Person(
-          Phaser.Math.Clamp(gx, 2, CONFIG.GRID_WIDTH - 3),
-          Phaser.Math.Clamp(gy, 5, CONFIG.GRID_HEIGHT - 2)
+          Phaser.Math.Clamp(gx, 2, this.gridW - 3),
+          Phaser.Math.Clamp(gy, 5, this.gridH - 2)
         ));
         this.personSpawnCooldown = 0.08;
       }

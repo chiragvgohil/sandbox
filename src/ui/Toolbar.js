@@ -1,7 +1,6 @@
 import { CATEGORY, ELEM } from '../data/elements.js';
 import { CONFIG } from '../data/config.js';
 import { ElementRegistry } from '../sim/ElementRegistry.js';
-import { isVerticalLayout } from '../systems/SaveManager.js';
 import { UIButton } from './Button.js';
 import { UISlider } from './Slider.js';
 
@@ -32,7 +31,6 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.currentSpeed = 1;
     this.currentBrush = opts.brushSize ?? CONFIG.DEFAULT_BRUSH_SIZE;
     this.isMuted = Boolean(opts.muted);
-    this.layoutMode = opts.layoutMode || 'auto';
 
     this.elementButtons = [];
     this.categoryButtons = {};
@@ -46,15 +44,14 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.onSaveLoad = opts.onSaveLoad || (() => {});
     this.onToggleMute = opts.onToggleMute || (() => {});
     this.onToggleFps = opts.onToggleFps || (() => {});
-    this.onToggleLayout = opts.onToggleLayout || (() => {});
     this.onMenu = opts.onMenu || (() => {});
 
-    this.layout(scene.scale.width, scene.scale.height, this.layoutMode);
+    this.layout(scene.scale.width, scene.scale.height);
     scene.add.existing(this);
   }
 
-  static getHeightForSize(w, h, layoutMode = 'auto') {
-    if (isVerticalLayout(w, h, layoutMode)) return 156;
+  static getHeightForSize(w, h) {
+    if (h > w) return 156;
     return h < 500 ? 92 : 108;
   }
 
@@ -62,15 +59,14 @@ export class Toolbar extends Phaser.GameObjects.Container {
     return this.toolbarHeight;
   }
 
-  layout(screenW, screenH, layoutMode = this.layoutMode) {
-    this.layoutMode = layoutMode;
+  layout(screenW, screenH) {
     this.removeAll(true);
     this.elementButtons = [];
     this.categoryButtons = {};
     this.speedButtons = {};
 
-    const isVertical = isVerticalLayout(screenW, screenH, layoutMode);
-    this.toolbarHeight = Toolbar.getHeightForSize(screenW, screenH, layoutMode);
+    const isVertical = screenH > screenW;
+    this.toolbarHeight = Toolbar.getHeightForSize(screenW, screenH);
     this.y = screenH - this.toolbarHeight;
     this.x = 0;
 
@@ -164,7 +160,6 @@ export class Toolbar extends Phaser.GameObjects.Container {
     }
 
     // Utility buttons
-    const viewLbl = this.layoutMode === 'auto' ? 'Auto' : (this.layoutMode === 'horizontal' ? 'Horiz' : 'Vert');
     const utilBtns = [
       { label: 'Undo', w: 46, cb: () => this.onUndo() },
       ...(!this.isScenario ? [
@@ -173,7 +168,6 @@ export class Toolbar extends Phaser.GameObjects.Container {
       ] : []),
       { label: 'Mute', w: 46, cb: () => this.onToggleMute(), isMute: true },
       { label: 'FPS', w: 38, cb: () => this.onToggleFps() },
-      { label: viewLbl, w: 46, cb: () => this.onToggleLayout() },
       { label: 'Menu', w: 48, cb: () => this.onMenu() }
     ];
 
@@ -281,7 +275,6 @@ export class Toolbar extends Phaser.GameObjects.Container {
       bx += 40;
     }
 
-    const viewLbl = this.layoutMode === 'auto' ? 'Auto' : (this.layoutMode === 'horizontal' ? 'Horiz' : 'Vert');
     const utilBtns = [
       { label: 'Undo', w: 46, cb: () => this.onUndo() },
       ...(!this.isScenario ? [
@@ -289,7 +282,6 @@ export class Toolbar extends Phaser.GameObjects.Container {
         { label: 'Save', w: 46, cb: () => this.onSaveLoad() }
       ] : []),
       { label: 'Mute', w: 46, cb: () => this.onToggleMute(), isMute: true },
-      { label: viewLbl, w: 46, cb: () => this.onToggleLayout() },
       { label: 'Menu', w: 48, cb: () => this.onMenu() }
     ];
 
@@ -352,7 +344,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.paletteContainer.x = 0;
     this.elementButtons = [];
 
-    const isVertical = isVerticalLayout(this.scene.scale.width, this.scene.scale.height, this.layoutMode);
+    const isVertical = this.scene.scale.height > this.scene.scale.width;
     const btnW = isVertical ? 96 : 104;
     const btnH = this.scene.scale.height < 500 && !isVertical ? 38 : 44;
     const spacing = btnW + 8;
@@ -395,7 +387,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.currentBrush = val;
     if (this.brushSlider) this.brushSlider.setValue(val);
     if (this.brushText) {
-      const prefix = isVerticalLayout(this.scene.scale.width, this.scene.scale.height, this.layoutMode) ? 'B:' : 'Brush: ';
+      const prefix = this.scene.scale.height > this.scene.scale.width ? 'B:' : 'Brush: ';
       this.brushText.setText(`${prefix}${val}`);
     }
   }
