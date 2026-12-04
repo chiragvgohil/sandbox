@@ -1,6 +1,7 @@
 import { CATEGORY, ELEM } from '../data/elements.js';
 import { CONFIG } from '../data/config.js';
 import { ElementRegistry } from '../sim/ElementRegistry.js';
+import { isVerticalLayout } from '../systems/SaveManager.js';
 import { UIButton } from './Button.js';
 import { UISlider } from './Slider.js';
 
@@ -31,6 +32,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.currentSpeed = 1;
     this.currentBrush = opts.brushSize ?? CONFIG.DEFAULT_BRUSH_SIZE;
     this.isMuted = Boolean(opts.muted);
+    this.layoutMode = opts.layoutMode || 'auto';
 
     this.elementButtons = [];
     this.categoryButtons = {};
@@ -44,28 +46,31 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.onSaveLoad = opts.onSaveLoad || (() => {});
     this.onToggleMute = opts.onToggleMute || (() => {});
     this.onToggleFps = opts.onToggleFps || (() => {});
+    this.onToggleLayout = opts.onToggleLayout || (() => {});
     this.onMenu = opts.onMenu || (() => {});
 
-    this.layout(scene.scale.width, scene.scale.height);
+    this.layout(scene.scale.width, scene.scale.height, this.layoutMode);
     scene.add.existing(this);
   }
 
-  static getHeightForWidth(w) {
-    return w < 980 ? 156 : 108;
+  static getHeightForSize(w, h, layoutMode = 'auto') {
+    if (isVerticalLayout(w, h, layoutMode)) return 156;
+    return h < 500 ? 92 : 108;
   }
 
   getHeight() {
     return this.toolbarHeight;
   }
 
-  layout(screenW, screenH) {
+  layout(screenW, screenH, layoutMode = this.layoutMode) {
+    this.layoutMode = layoutMode;
     this.removeAll(true);
     this.elementButtons = [];
     this.categoryButtons = {};
     this.speedButtons = {};
 
-    const isMobile = screenW < 980;
-    this.toolbarHeight = Toolbar.getHeightForWidth(screenW);
+    const isVertical = isVerticalLayout(screenW, screenH, layoutMode);
+    this.toolbarHeight = Toolbar.getHeightForSize(screenW, screenH, layoutMode);
     this.y = screenH - this.toolbarHeight;
     this.x = 0;
 
@@ -76,50 +81,56 @@ export class Toolbar extends Phaser.GameObjects.Container {
     bg.on('pointerdown', (p) => p.event?.stopPropagation?.());
     this.add(bg);
 
-    if (isMobile) {
+    if (isVertical) {
       this._buildMobileLayout(screenW);
     } else {
-      this._buildDesktopLayout(screenW);
+      this._buildDesktopLayout(screenW, screenH);
     }
 
     this.setSpeedActive(this.currentSpeed);
     this.setMuteLabel(this.isMuted);
   }
 
-  _buildDesktopLayout(w) {
-    // Row 1 (y=18): Categories + Brush + Speed + Utils
-    let tabX = 52;
+  _buildDesktopLayout(w, h) {
+    const compactH = h < 500;
+    const topRowY = compactH ? 16 : 18;
+    const topRowContainer = this.scene.add.container(0, topRowY);
+    this.add(topRowContainer);
+
+    // Row 1: Categories + Brush + Speed + Utils (horizontally scrollable if w < 1220)
+    let tabX = 50;
     if (!this.isScenario) {
       for (const cat of CATEGORIES) {
-        const btn = new UIButton(this.scene, tabX, 18, 84, 26, cat, {
+        const btn = new UIButton(this.scene, tabX, 0, 82, 26, cat, {
           fontSize: '12px',
           onClick: () => this.setCategory(cat)
         });
         this.categoryButtons[cat] = btn;
-        this.add(btn);
-        tabX += 88;
+        topRowContainer.add(btn);
+        tabX += 86;
       }
     } else {
-      const lbl = this.scene.add.text(14, 18, 'TOOLS:', {
+      const lbl = this.scene.add.text(14, 0, 'TOOLS:', {
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#9ca3af'
       }).setOrigin(0, 0.5);
-      this.add(lbl);
+      topRowContainer.add(lbl);
+      tabX = 80;
     }
 
     // Brush
-    this.brushText = this.scene.add.text(Math.min(600, w - 580), 18, `Brush: ${this.currentBrush}`, {
+    this.brushText = this.scene.add.text(Math.max(tabX + 8, w >= 1220 ? 580 : tabX + 8), 0, `Brush: ${this.currentBrush}`, {
       fontSize: '12px',
       color: '#e5e7eb'
     }).setOrigin(0, 0.5);
-    this.add(this.brushText);
+    topRowContainer.add(this.brushText);
 
     this.brushSlider = new UISlider(
       this.scene,
-      this.brushText.x + 118,
-      18,
-      96,
+      this.brushText.x + 114,
+      0,
+      90,
       CONFIG.MIN_BRUSH_SIZE,
       CONFIG.MAX_BRUSH_SIZE,
       this.currentBrush,
@@ -129,7 +140,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
         this.onBrushSizeChange(val);
       }
     );
-    this.add(this.brushSlider);
+    topRowContainer.add(this.brushSlider);
 
     // Speed buttons
     const speeds = [
@@ -138,9 +149,9 @@ export class Toolbar extends Phaser.GameObjects.Container {
       { label: '1x', val: 1 },
       { label: '2x', val: 2 }
     ];
-    let sx = this.brushSlider.x + 84;
+    let sx = this.brushSlider.x + 76;
     for (const sp of speeds) {
-      const btn = new UIButton(this.scene, sx, 18, 40, 26, sp.label, {
+      const btn = new UIButton(this.scene, sx, 0, 38, 26, sp.label, {
         fontSize: '11px',
         onClick: () => {
           this.setSpeedActive(sp.val);
@@ -148,40 +159,43 @@ export class Toolbar extends Phaser.GameObjects.Container {
         }
       });
       this.speedButtons[sp.val] = btn;
-      this.add(btn);
-      sx += 44;
+      topRowContainer.add(btn);
+      sx += 42;
     }
 
-    // Utility buttons right-aligned
+    // Utility buttons
+    const viewLbl = this.layoutMode === 'auto' ? 'Auto' : (this.layoutMode === 'horizontal' ? 'Horiz' : 'Vert');
     const utilBtns = [
-      { label: 'Undo', w: 48, cb: () => this.onUndo() },
+      { label: 'Undo', w: 46, cb: () => this.onUndo() },
       ...(!this.isScenario ? [
-        { label: 'Clear', w: 48, cb: () => this.onClear() },
-        { label: 'Save', w: 48, cb: () => this.onSaveLoad() }
+        { label: 'Clear', w: 46, cb: () => this.onClear() },
+        { label: 'Save', w: 46, cb: () => this.onSaveLoad() }
       ] : []),
-      { label: 'Mute', w: 48, cb: () => this.onToggleMute(), isMute: true },
-      { label: 'FPS', w: 40, cb: () => this.onToggleFps() },
-      { label: 'Menu', w: 50, cb: () => this.onMenu() }
+      { label: 'Mute', w: 46, cb: () => this.onToggleMute(), isMute: true },
+      { label: 'FPS', w: 38, cb: () => this.onToggleFps() },
+      { label: viewLbl, w: 46, cb: () => this.onToggleLayout() },
+      { label: 'Menu', w: 48, cb: () => this.onMenu() }
     ];
 
-    let ux = w - 10;
-    for (let i = utilBtns.length - 1; i >= 0; i--) {
-      const u = utilBtns[i];
-      ux -= u.w / 2;
-      const btn = new UIButton(this.scene, ux, 18, u.w, 26, u.label, {
+    let totalUtilW = utilBtns.reduce((acc, u) => acc + u.w + 4, 0);
+    let ux = Math.max(sx + 10, w - totalUtilW - 8);
+    for (const u of utilBtns) {
+      const btn = new UIButton(this.scene, ux + u.w / 2, 0, u.w, 26, u.label, {
         fontSize: '11px',
         onClick: u.cb
       });
       if (u.isMute) this.muteBtn = btn;
-      this.add(btn);
-      ux -= u.w / 2 + 5;
+      topRowContainer.add(btn);
+      ux += u.w + 4;
     }
+    topRowContainer.contentWidth = ux + 10;
+    this._setupHorizontalScroll(topRowContainer, w, 0, 34);
 
-    // Row 2 (y=68): Scrollable Element Palette
-    this.paletteY = 68;
+    // Row 2: Scrollable Element Palette
+    this.paletteY = compactH ? 60 : 68;
     this.paletteContainer = this.scene.add.container(0, this.paletteY);
     this.add(this.paletteContainer);
-    this._setupHorizontalScroll(this.paletteContainer, w, 46, 88);
+    this._setupHorizontalScroll(this.paletteContainer, w, 36, this.toolbarHeight);
 
     if (this.isScenario) this._renderAllowedPalette(w);
     else this.setCategory(this.activeCategory);
@@ -267,6 +281,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
       bx += 40;
     }
 
+    const viewLbl = this.layoutMode === 'auto' ? 'Auto' : (this.layoutMode === 'horizontal' ? 'Horiz' : 'Vert');
     const utilBtns = [
       { label: 'Undo', w: 46, cb: () => this.onUndo() },
       ...(!this.isScenario ? [
@@ -274,6 +289,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
         { label: 'Save', w: 46, cb: () => this.onSaveLoad() }
       ] : []),
       { label: 'Mute', w: 46, cb: () => this.onToggleMute(), isMute: true },
+      { label: viewLbl, w: 46, cb: () => this.onToggleLayout() },
       { label: 'Menu', w: 48, cb: () => this.onMenu() }
     ];
 
@@ -336,16 +352,16 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.paletteContainer.x = 0;
     this.elementButtons = [];
 
-    const isMobile = this.scene.scale.width < 980;
-    const btnW = isMobile ? 96 : 106;
-    const btnH = isMobile ? 44 : 44;
+    const isVertical = isVerticalLayout(this.scene.scale.width, this.scene.scale.height, this.layoutMode);
+    const btnW = isVertical ? 96 : 104;
+    const btnH = this.scene.scale.height < 500 && !isVertical ? 38 : 44;
     const spacing = btnW + 8;
 
     let x = btnW / 2 + 10;
     for (const el of items) {
       const hexColor = (el.color[0] << 16) | (el.color[1] << 8) | el.color[2];
       const btn = new UIButton(this.scene, x, 0, btnW, btnH, el.name, {
-        fontSize: isMobile ? '12px' : '13px',
+        fontSize: isVertical ? '12px' : '13px',
         swatchColor: hexColor,
         onClick: () => {
           this.selectElement(el.id);
@@ -379,7 +395,7 @@ export class Toolbar extends Phaser.GameObjects.Container {
     this.currentBrush = val;
     if (this.brushSlider) this.brushSlider.setValue(val);
     if (this.brushText) {
-      const prefix = this.scene.scale.width < 980 ? 'B:' : 'Brush: ';
+      const prefix = isVerticalLayout(this.scene.scale.width, this.scene.scale.height, this.layoutMode) ? 'B:' : 'Brush: ';
       this.brushText.setText(`${prefix}${val}`);
     }
   }

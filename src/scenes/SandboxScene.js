@@ -7,7 +7,7 @@ import { PERSON_STATE } from '../ai/PersonAI.js';
 import { Toolbar } from '../ui/Toolbar.js';
 import { UIPopup } from '../ui/Popup.js';
 import { AudioManager } from '../systems/AudioManager.js';
-import { SaveManager } from '../systems/SaveManager.js';
+import { SaveManager, isVerticalLayout } from '../systems/SaveManager.js';
 
 export class SandboxScene extends Phaser.Scene {
   constructor(key = 'SandboxScene') {
@@ -60,6 +60,7 @@ export class SandboxScene extends Phaser.Scene {
       initialElement: this.selectedElement,
       allowedElements: this.allowedElements || null,
       muted: this.settings.muted,
+      layoutMode: this.settings.layoutMode,
       onSelectElement: (id) => { this.selectedElement = id; },
       onBrushSizeChange: (size) => { this.brushSize = size; },
       onSpeedChange: (spd) => { this.simSpeed = spd; },
@@ -81,6 +82,14 @@ export class SandboxScene extends Phaser.Scene {
         this.settings.showFps = !this.settings.showFps;
         SaveManager.saveSettings(this.settings);
         this.fpsText.setVisible(this.settings.showFps);
+      },
+      onToggleLayout: () => {
+        const modes = ['auto', 'horizontal', 'vertical'];
+        const next = modes[(modes.indexOf(this.settings.layoutMode) + 1) % modes.length];
+        this.settings.layoutMode = next;
+        SaveManager.saveSettings(this.settings);
+        this.toolbar.layout(this.scale.width, this.scale.height, next);
+        this._layoutWorldAndHUD();
       },
       onMenu: () => this.scene.start('MenuScene')
     });
@@ -147,16 +156,16 @@ export class SandboxScene extends Phaser.Scene {
   _layoutWorldAndHUD() {
     const w = this.scale.width;
     const h = this.scale.height;
-    const isMobile = w < 980;
+    const isVertical = isVerticalLayout(w, h, this.settings.layoutMode);
 
-    this.toolbarH = Toolbar.getHeightForWidth(w);
-    this.topHudH = isMobile ? 50 : 36;
+    this.toolbarH = Toolbar.getHeightForSize(w, h, this.settings.layoutMode);
+    this.topHudH = isVertical ? 50 : 34;
 
     // Position top HUD
     this.hudBg.setPosition(w / 2, this.topHudH / 2);
     this.hudBg.setSize(w, this.topHudH);
 
-    if (isMobile) {
+    if (isVertical) {
       this.cursorInfoText.setPosition(10, 14);
       this.popText.setPosition(w - 10, 14).setOrigin(1, 0.5);
       this.fpsText.setPosition(w - 10, 36).setOrigin(1, 0.5);
@@ -164,17 +173,17 @@ export class SandboxScene extends Phaser.Scene {
         this.scenarioHudText.setPosition(10, 36).setOrigin(0, 0.5).setFontSize('11px');
       }
     } else {
-      this.cursorInfoText.setPosition(14, 18);
-      this.popText.setPosition(190, 18).setOrigin(0, 0.5);
-      this.fpsText.setPosition(w - 14, 18).setOrigin(1, 0.5);
+      this.cursorInfoText.setPosition(14, 17);
+      this.popText.setPosition(185, 17).setOrigin(0, 0.5);
+      this.fpsText.setPosition(w - 14, 17).setOrigin(1, 0.5);
       if (this.scenarioHudText) {
-        this.scenarioHudText.setPosition(w / 2 + 60, 18).setOrigin(0.5).setFontSize('13px');
+        this.scenarioHudText.setPosition(w - (this.settings.showFps ? 85 : 14), 17).setOrigin(1, 0.5).setFontSize('12px');
       }
     }
 
     // Fit world grid crisply in available space
     const availH = Math.max(120, h - this.topHudH - this.toolbarH);
-    if (!isMobile && h >= 550) {
+    if (!isVertical && h >= 550) {
       this.worldScale = Math.min(w / CONFIG.GRID_WIDTH, h / CONFIG.GRID_HEIGHT);
       this.worldOffsetX = (w - CONFIG.GRID_WIDTH * this.worldScale) / 2;
       this.worldOffsetY = (h - CONFIG.GRID_HEIGHT * this.worldScale) / 2;

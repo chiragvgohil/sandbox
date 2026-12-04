@@ -3,8 +3,15 @@ import { CONFIG } from '../data/config.js';
 const DEFAULT_SETTINGS = {
   muted: false,
   ghostEffect: true,
-  showFps: false
+  showFps: false,
+  layoutMode: 'auto' // 'auto' | 'horizontal' | 'vertical'
 };
+
+export function isVerticalLayout(w, h, layoutMode = 'auto') {
+  if (layoutMode === 'horizontal') return false;
+  if (layoutMode === 'vertical') return true;
+  return h > w;
+}
 
 /**
  * Handles localStorage persistence for settings, scenario stars, and saved worlds.
