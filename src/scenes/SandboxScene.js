@@ -88,7 +88,9 @@ export class SandboxScene extends Phaser.Scene {
     this.toolbar.setMuteLabel(this.settings.muted);
 
     this._layoutWorldAndHUD();
+    this._setupUICamera();
     this._onResize = () => {
+      this.uiCamera?.setSize(this.scale.width, this.scale.height);
       this.toolbar?.layout(this.scale.width, this.scale.height);
       this._layoutWorldAndHUD();
     };
@@ -131,6 +133,15 @@ export class SandboxScene extends Phaser.Scene {
       color: '#34d399'
     }).setOrigin(1, 0.5).setDepth(95).setScrollFactor(0);
     this.fpsText.setVisible(this.settings.showFps);
+  }
+
+  _setupUICamera() {
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+    this.uiCamera.ignore([this.worldImage, this.entityGfx, this.cursorGfx]);
+
+    const uiItems = [this.hudBg, this.cursorInfoText, this.popText, this.fpsText, this.toolbar];
+    if (this.scenarioHudText) uiItems.push(this.scenarioHudText);
+    this.cameras.main.ignore(uiItems);
   }
 
   _layoutWorldAndHUD() {
@@ -197,6 +208,9 @@ export class SandboxScene extends Phaser.Scene {
     this.lineStartX = null;
     this.lineStartY = null;
     this.pinchDist = 0;
+    this.pinchMidX = 0;
+    this.pinchMidY = 0;
+    this.wasPinching = false;
     this.personSpawnCooldown = 0;
 
     this.input.on('pointerdown', (pointer) => {
@@ -204,12 +218,17 @@ export class SandboxScene extends Phaser.Scene {
 
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         this.isPainting = false;
+        this.wasPinching = true;
         this.pinchDist = Phaser.Math.Distance.Between(
           this.input.pointer1.x, this.input.pointer1.y,
           this.input.pointer2.x, this.input.pointer2.y
         );
+        this.pinchMidX = (this.input.pointer1.x + this.input.pointer2.x) * 0.5;
+        this.pinchMidY = (this.input.pointer1.y + this.input.pointer2.y) * 0.5;
         return;
       }
+
+      if (this.wasPinching) return;
 
       const { gx, gy } = this._screenToGrid(pointer);
 
@@ -225,21 +244,35 @@ export class SandboxScene extends Phaser.Scene {
 
     this.input.on('pointermove', (pointer) => {
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
-        const d = Phaser.Math.Distance.Between(
-          this.input.pointer1.x, this.input.pointer1.y,
-          this.input.pointer2.x, this.input.pointer2.y
-        );
-        if (this.pinchDist > 0) {
-          const cam = this.cameras.main;
-          const nextZoom = Phaser.Math.Clamp(cam.zoom * (d / this.pinchDist), 1, 3);
+        const p1 = this.input.pointer1;
+        const p2 = this.input.pointer2;
+        const d = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
+        const midX = (p1.x + p2.x) * 0.5;
+        const midY = (p1.y + p2.y) * 0.5;
+        const cam = this.cameras.main;
+
+        if (this.pinchDist > 5) {
+          let nextZoom = Phaser.Math.Clamp(cam.zoom * (d / this.pinchDist), 1, 4);
+          if (nextZoom < 1.03) nextZoom = 1;
           cam.setZoom(nextZoom);
+
+          // Pan camera with two-finger midpoint movement
+          if (nextZoom > 1) {
+            cam.scrollX -= (midX - this.pinchMidX) / cam.zoom;
+            cam.scrollY -= (midY - this.pinchMidY) / cam.zoom;
+          } else {
+            cam.scrollX = 0;
+            cam.scrollY = 0;
+          }
           this._clampCamera();
         }
         this.pinchDist = d;
+        this.pinchMidX = midX;
+        this.pinchMidY = midY;
         return;
       }
 
-      if (!this.isPainting || !pointer.isDown) return;
+      if (this.wasPinching || !this.isPainting || !pointer.isDown) return;
       if (pointer.y > this.scale.height - this.toolbarH || pointer.y < this.topHudH) return;
 
       const { gx, gy } = this._screenToGrid(pointer);
@@ -275,6 +308,9 @@ export class SandboxScene extends Phaser.Scene {
       this.lineStartX = null;
       this.lineStartY = null;
       this.pinchDist = 0;
+      if (!this.input.pointer1.isDown && !this.input.pointer2.isDown) {
+        this.wasPinching = false;
+      }
     });
 
     this.input.keyboard.on('keydown-SPACE', () => {
@@ -295,12 +331,17 @@ export class SandboxScene extends Phaser.Scene {
 
   _clampCamera() {
     const cam = this.cameras.main;
+    if (cam.zoom <= 1) {
+      cam.scrollX = 0;
+      cam.scrollY = 0;
+      return;
+    }
     const w = this.scale.width;
     const h = this.scale.height;
-    const maxScrollX = Math.max(0, w * (1 - 1 / cam.zoom));
-    const maxScrollY = Math.max(0, h * (1 - 1 / cam.zoom));
-    cam.scrollX = Phaser.Math.Clamp(cam.scrollX, -maxScrollX * 0.5, maxScrollX * 0.5);
-    cam.scrollY = Phaser.Math.Clamp(cam.scrollY, -maxScrollY * 0.5, maxScrollY * 0.5);
+    const maxScrollX = Math.max(0, (w - w / cam.zoom) * 0.5);
+    const maxScrollY = Math.max(0, (h - h / cam.zoom) * 0.5);
+    cam.scrollX = Phaser.Math.Clamp(cam.scrollX, -maxScrollX, maxScrollX);
+    cam.scrollY = Phaser.Math.Clamp(cam.scrollY, -maxScrollY, maxScrollY);
   }
 
   _applyBrushAt(gx, gy, forceErase = false) {
