@@ -8,8 +8,17 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    this._renderLayout();
+    this._onResize = () => this._renderLayout();
+    this.scale.on('resize', this._onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', this._onResize));
+  }
+
+  _renderLayout() {
+    this.children.removeAll(true);
     const w = this.scale.width;
     const h = this.scale.height;
+    const isNarrow = w < 600;
 
     // Subtle decorative background grid
     const gfx = this.add.graphics();
@@ -17,21 +26,26 @@ export class MenuScene extends Phaser.Scene {
     for (let x = 0; x < w; x += 32) gfx.lineBetween(x, 0, x, h);
     for (let y = 0; y < h; y += 32) gfx.lineBetween(0, y, w, y);
 
-    this.add.text(w / 2, 130, 'SANDBOX SURVIVORS', {
-      fontSize: '52px',
+    const titleSize = Math.min(52, Math.max(26, Math.floor(w * 0.075)));
+    const topY = Math.max(70, h * 0.16);
+
+    this.add.text(w / 2, topY, 'SANDBOX SURVIVORS', {
+      fontSize: `${titleSize}px`,
       fontStyle: 'bold',
       color: '#f9fafb'
     }).setOrigin(0.5);
 
-    this.add.text(w / 2, 185, 'Spawn. React. Survive.', {
-      fontSize: '20px',
+    this.add.text(w / 2, topY + (isNarrow ? 34 : 52), 'Spawn. React. Survive.', {
+      fontSize: isNarrow ? '16px' : '20px',
       color: '#60a5fa',
       fontStyle: 'italic'
     }).setOrigin(0.5);
 
-    // Main menu buttons
-    const sandboxBtn = new UIButton(this, w / 2, 290, 280, 56, 'Sandbox Mode', {
-      fontSize: '20px',
+    const btnW = Math.min(280, w - 48);
+    const btnY1 = topY + (isNarrow ? 96 : 150);
+
+    const sandboxBtn = new UIButton(this, w / 2, btnY1, btnW, 52, 'Sandbox Mode', {
+      fontSize: '18px',
       bold: true,
       bgColor: 0x2563eb,
       hoverColor: 0x1d4ed8,
@@ -39,8 +53,8 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(sandboxBtn);
 
-    const scenarioBtn = new UIButton(this, w / 2, 366, 280, 56, 'Survival Scenarios', {
-      fontSize: '20px',
+    const scenarioBtn = new UIButton(this, w / 2, btnY1 + 70, btnW, 52, 'Survival Scenarios', {
+      fontSize: '18px',
       bold: true,
       bgColor: 0x059669,
       hoverColor: 0x047857,
@@ -50,18 +64,22 @@ export class MenuScene extends Phaser.Scene {
 
     // Settings panel
     const settings = SaveManager.getSettings();
-    const panelY = 515;
-    const panel = this.add.rectangle(w / 2, panelY, 440, 150, 0x111827, 0.9);
+    const panelW = Math.min(440, w - 24);
+    const panelY = Math.min(h - 115, btnY1 + 195);
+    const panel = this.add.rectangle(w / 2, panelY, panelW, 130, 0x111827, 0.9);
     panel.setStrokeStyle(1.5, 0x374151);
 
-    this.add.text(w / 2, panelY - 52, 'SETTINGS', {
-      fontSize: '14px',
+    this.add.text(w / 2, panelY - 42, 'SETTINGS', {
+      fontSize: '13px',
       fontStyle: 'bold',
       color: '#9ca3af'
     }).setOrigin(0.5);
 
-    const ghostBtn = new UIButton(this, w / 2 - 135, panelY + 8, 120, 40, `Ghosts: ${settings.ghostEffect ? 'ON' : 'OFF'}`, {
-      fontSize: '13px',
+    const sBtnW = Math.floor((panelW - 44) / 3);
+    const sSpacing = sBtnW + 10;
+
+    const ghostBtn = new UIButton(this, w / 2 - sSpacing, panelY + 10, sBtnW, 40, `Ghosts: ${settings.ghostEffect ? 'ON' : 'OFF'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.ghostEffect = !settings.ghostEffect;
         SaveManager.saveSettings(settings);
@@ -70,8 +88,8 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(ghostBtn);
 
-    const muteBtn = new UIButton(this, w / 2, panelY + 8, 120, 40, `Sound: ${settings.muted ? 'OFF' : 'ON'}`, {
-      fontSize: '13px',
+    const muteBtn = new UIButton(this, w / 2, panelY + 10, sBtnW, 40, `Sound: ${settings.muted ? 'OFF' : 'ON'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.muted = !settings.muted;
         AudioManager.setMuted(settings.muted);
@@ -81,8 +99,8 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(muteBtn);
 
-    const fpsBtn = new UIButton(this, w / 2 + 135, panelY + 8, 120, 40, `FPS: ${settings.showFps ? 'ON' : 'OFF'}`, {
-      fontSize: '13px',
+    const fpsBtn = new UIButton(this, w / 2 + sSpacing, panelY + 10, sBtnW, 40, `FPS: ${settings.showFps ? 'ON' : 'OFF'}`, {
+      fontSize: isNarrow ? '11px' : '13px',
       onClick: () => {
         settings.showFps = !settings.showFps;
         SaveManager.saveSettings(settings);
@@ -91,8 +109,11 @@ export class MenuScene extends Phaser.Scene {
     });
     this.add.existing(fpsBtn);
 
-    this.add.text(w / 2, h - 30, 'Drag to paint • Right-click to erase • Shift+Drag for lines • +/- for brush size', {
-      fontSize: '13px',
+    const hint = isNarrow
+      ? 'Touch drag to paint • Two fingers to zoom'
+      : 'Drag to paint • Right-click to erase • Shift+Drag for lines • +/- for brush size';
+    this.add.text(w / 2, h - 22, hint, {
+      fontSize: isNarrow ? '11px' : '13px',
       color: '#6b7280'
     }).setOrigin(0.5);
   }

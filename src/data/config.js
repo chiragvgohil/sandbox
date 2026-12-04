@@ -24,7 +24,7 @@ export const CONFIG = {
   MAX_UNDO_SNAPSHOTS: 12,
 
   // People limits
-  MAX_PEOPLE: 60,
+  MAX_PEOPLE: 200,
 
   // Storage keys
   STORAGE_KEY_WORLDS: 'sandbox_survivors_worlds_v1',

@@ -72,9 +72,15 @@ export class ScenarioScene extends SandboxScene {
   _updateScenarioHUD() {
     if (!this.scenarioHudText) return;
     const timeLeft = Math.max(0, this.scenario.duration - this.elapsed);
-    this.scenarioHudText.setText(
-      `${this.scenario.name}  |  Goal: ${this.scenario.targetSurvivors}+ alive  |  Time: ${timeLeft.toFixed(1)}s  |  Budget: ${this.budgetRemaining}`
-    );
+    if (this.scale.width < 980) {
+      this.scenarioHudText.setText(
+        `${this.scenario.name} | Goal: ${this.scenario.targetSurvivors}+ | ${timeLeft.toFixed(0)}s | Bud: ${this.budgetRemaining}`
+      );
+    } else {
+      this.scenarioHudText.setText(
+        `${this.scenario.name}  |  Goal: ${this.scenario.targetSurvivors}+ alive  |  Time: ${timeLeft.toFixed(1)}s  |  Budget: ${this.budgetRemaining}`
+      );
+    }
   }
 
   _finishScenario(won, alive) {

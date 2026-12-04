@@ -10,13 +10,13 @@ import { ResultScene } from './scenes/ResultScene.js';
 const config = {
   type: Phaser.AUTO,
   parent: 'game-container',
-  width: CONFIG.GAME_WIDTH,
-  height: CONFIG.GAME_HEIGHT,
+  width: window.innerWidth,
+  height: window.innerHeight,
   backgroundColor: '#0d1117',
   pixelArt: true,
   roundPixels: true,
   scale: {
-    mode: Phaser.Scale.FIT,
+    mode: Phaser.Scale.RESIZE,
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
   scene: [

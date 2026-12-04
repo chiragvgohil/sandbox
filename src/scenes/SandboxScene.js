@@ -28,6 +28,12 @@ export class SandboxScene extends Phaser.Scene {
     this.accumulator = 0;
     this.wasPausedByTab = false;
 
+    this.worldScale = CONFIG.CELL_SCALE;
+    this.worldOffsetX = 0;
+    this.worldOffsetY = 0;
+    this.topHudH = 36;
+    this.toolbarH = 108;
+
     // Create or reuse Phaser CanvasTexture for crisp pixelArt rendering
     if (this.textures.exists('world_tex')) {
       this.canvasTex = this.textures.get('world_tex');
@@ -38,7 +44,7 @@ export class SandboxScene extends Phaser.Scene {
     this.imgData = this.ctx.createImageData(CONFIG.GRID_WIDTH, CONFIG.GRID_HEIGHT);
     this.uint32Pixels = new Uint32Array(this.imgData.data.buffer);
 
-    this.worldImage = this.add.image(0, 0, 'world_tex').setOrigin(0).setScale(CONFIG.CELL_SCALE);
+    this.worldImage = this.add.image(0, 0, 'world_tex').setOrigin(0);
     this.entityGfx = this.add.graphics().setDepth(20);
     this.cursorGfx = this.add.graphics().setDepth(30);
 
@@ -53,6 +59,7 @@ export class SandboxScene extends Phaser.Scene {
       brushSize: this.brushSize,
       initialElement: this.selectedElement,
       allowedElements: this.allowedElements || null,
+      muted: this.settings.muted,
       onSelectElement: (id) => { this.selectedElement = id; },
       onBrushSizeChange: (size) => { this.brushSize = size; },
       onSpeedChange: (spd) => { this.simSpeed = spd; },
@@ -80,6 +87,14 @@ export class SandboxScene extends Phaser.Scene {
     this.toolbar.setScrollFactor(0);
     this.toolbar.setMuteLabel(this.settings.muted);
 
+    this._layoutWorldAndHUD();
+    this._onResize = () => {
+      this.toolbar?.layout(this.scale.width, this.scale.height);
+      this._layoutWorldAndHUD();
+    };
+    this.scale.on('resize', this._onResize);
+    this.events.once('shutdown', () => this.scale.off('resize', this._onResize));
+
     this._setupInput();
     this._setupVisibilityHandler();
   }
@@ -88,7 +103,6 @@ export class SandboxScene extends Phaser.Scene {
    * Override in ScenarioScene to populate starting world and objective HUD.
    */
   initMode() {
-    // Seed a small starter terrain in Sandbox so it feels alive immediately
     for (let x = 0; x < CONFIG.GRID_WIDTH; x++) {
       for (let y = 165; y < CONFIG.GRID_HEIGHT; y++) {
         this.world.setCell(x, y, y < 169 ? ELEM.DIRT : ELEM.STONE);
@@ -97,26 +111,80 @@ export class SandboxScene extends Phaser.Scene {
   }
 
   _createTopHUD() {
-    const hudBg = this.add.rectangle(CONFIG.GAME_WIDTH / 2, 18, CONFIG.GAME_WIDTH, 36, 0x0b101b, 0.82)
+    this.hudBg = this.add.rectangle(0, 0, 100, 36, 0x0b101b, 0.85)
       .setDepth(90)
       .setScrollFactor(0);
-    hudBg.setStrokeStyle(1, 0x1f2937);
+    this.hudBg.setStrokeStyle(1, 0x1f2937);
 
-    this.cursorInfoText = this.add.text(14, 18, 'Empty', {
-      fontSize: '13px',
+    this.cursorInfoText = this.add.text(12, 18, 'Empty', {
+      fontSize: '12px',
       color: '#d1d5db'
     }).setOrigin(0, 0.5).setDepth(95).setScrollFactor(0);
 
-    this.popText = this.add.text(220, 18, 'Alive: 0  |  Dead: 0', {
-      fontSize: '13px',
+    this.popText = this.add.text(180, 18, 'Alive: 0 | Dead: 0', {
+      fontSize: '12px',
       color: '#93c5fd'
     }).setOrigin(0, 0.5).setDepth(95).setScrollFactor(0);
 
-    this.fpsText = this.add.text(CONFIG.GAME_WIDTH - 14, 18, 'FPS: 60', {
-      fontSize: '13px',
+    this.fpsText = this.add.text(100, 18, 'FPS: 60', {
+      fontSize: '12px',
       color: '#34d399'
     }).setOrigin(1, 0.5).setDepth(95).setScrollFactor(0);
     this.fpsText.setVisible(this.settings.showFps);
+  }
+
+  _layoutWorldAndHUD() {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const isMobile = w < 980;
+
+    this.toolbarH = Toolbar.getHeightForWidth(w);
+    this.topHudH = isMobile ? 50 : 36;
+
+    // Position top HUD
+    this.hudBg.setPosition(w / 2, this.topHudH / 2);
+    this.hudBg.setSize(w, this.topHudH);
+
+    if (isMobile) {
+      this.cursorInfoText.setPosition(10, 14);
+      this.popText.setPosition(w - 10, 14).setOrigin(1, 0.5);
+      this.fpsText.setPosition(w - 10, 36).setOrigin(1, 0.5);
+      if (this.scenarioHudText) {
+        this.scenarioHudText.setPosition(10, 36).setOrigin(0, 0.5).setFontSize('11px');
+      }
+    } else {
+      this.cursorInfoText.setPosition(14, 18);
+      this.popText.setPosition(190, 18).setOrigin(0, 0.5);
+      this.fpsText.setPosition(w - 14, 18).setOrigin(1, 0.5);
+      if (this.scenarioHudText) {
+        this.scenarioHudText.setPosition(w / 2 + 60, 18).setOrigin(0.5).setFontSize('13px');
+      }
+    }
+
+    // Fit world grid crisply in available space
+    const availH = Math.max(120, h - this.topHudH - this.toolbarH);
+    if (!isMobile && h >= 550) {
+      this.worldScale = Math.min(w / CONFIG.GRID_WIDTH, h / CONFIG.GRID_HEIGHT);
+      this.worldOffsetX = (w - CONFIG.GRID_WIDTH * this.worldScale) / 2;
+      this.worldOffsetY = (h - CONFIG.GRID_HEIGHT * this.worldScale) / 2;
+    } else {
+      this.worldScale = Math.min(w / CONFIG.GRID_WIDTH, availH / CONFIG.GRID_HEIGHT);
+      this.worldOffsetX = (w - CONFIG.GRID_WIDTH * this.worldScale) / 2;
+      this.worldOffsetY = this.topHudH + (availH - CONFIG.GRID_HEIGHT * this.worldScale) / 2;
+    }
+
+    this.worldImage.setPosition(this.worldOffsetX, this.worldOffsetY);
+    this.worldImage.setScale(this.worldScale);
+    this.entityGfx.setPosition(this.worldOffsetX, this.worldOffsetY);
+    this.cursorGfx.setPosition(this.worldOffsetX, this.worldOffsetY);
+  }
+
+  _screenToGrid(pointer) {
+    const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    return {
+      gx: Math.floor((wp.x - this.worldOffsetX) / this.worldScale),
+      gy: Math.floor((wp.y - this.worldOffsetY) / this.worldScale)
+    };
   }
 
   _setupInput() {
@@ -132,10 +200,8 @@ export class SandboxScene extends Phaser.Scene {
     this.personSpawnCooldown = 0;
 
     this.input.on('pointerdown', (pointer) => {
-      // Ignore clicks on toolbar or top HUD
-      if (pointer.y > CONFIG.GAME_HEIGHT - 108 || pointer.y < 36) return;
+      if (pointer.y > this.scale.height - this.toolbarH || pointer.y < this.topHudH) return;
 
-      // Two-finger pinch/zoom start
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         this.isPainting = false;
         this.pinchDist = Phaser.Math.Distance.Between(
@@ -145,9 +211,7 @@ export class SandboxScene extends Phaser.Scene {
         return;
       }
 
-      const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const gx = Math.floor(wp.x / CONFIG.CELL_SCALE);
-      const gy = Math.floor(wp.y / CONFIG.CELL_SCALE);
+      const { gx, gy } = this._screenToGrid(pointer);
 
       this.isPainting = true;
       this.world.saveUndoSnapshot();
@@ -160,7 +224,6 @@ export class SandboxScene extends Phaser.Scene {
     });
 
     this.input.on('pointermove', (pointer) => {
-      // Two-finger pinch zoom & pan
       if (this.input.pointer1.isDown && this.input.pointer2.isDown) {
         const d = Phaser.Math.Distance.Between(
           this.input.pointer1.x, this.input.pointer1.y,
@@ -177,16 +240,13 @@ export class SandboxScene extends Phaser.Scene {
       }
 
       if (!this.isPainting || !pointer.isDown) return;
-      if (pointer.y > CONFIG.GAME_HEIGHT - 108 || pointer.y < 36) return;
+      if (pointer.y > this.scale.height - this.toolbarH || pointer.y < this.topHudH) return;
 
-      const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const gx = Math.floor(wp.x / CONFIG.CELL_SCALE);
-      const gy = Math.floor(wp.y / CONFIG.CELL_SCALE);
+      const { gx, gy } = this._screenToGrid(pointer);
       const erase = pointer.rightButtonDown();
 
       const shiftDown = this.input.keyboard?.addKey('SHIFT', false)?.isDown;
       if (shiftDown && this.lineStartX !== null) {
-        // Preview line only; drawn on pointerup or continuous segment
         this.lastGridX = gx;
         this.lastGridY = gy;
         return;
@@ -205,9 +265,7 @@ export class SandboxScene extends Phaser.Scene {
       if (this.isPainting && this.lineStartX !== null) {
         const shiftDown = this.input.keyboard?.addKey('SHIFT', false)?.isDown;
         if (shiftDown) {
-          const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-          const gx = Math.floor(wp.x / CONFIG.CELL_SCALE);
-          const gy = Math.floor(wp.y / CONFIG.CELL_SCALE);
+          const { gx, gy } = this._screenToGrid(pointer);
           this._applyBrushLine(this.lineStartX, this.lineStartY, gx, gy, pointer.rightButtonDown());
         }
       }
@@ -219,7 +277,6 @@ export class SandboxScene extends Phaser.Scene {
       this.pinchDist = 0;
     });
 
-    // Keyboard shortcuts
     this.input.keyboard.on('keydown-SPACE', () => {
       this.simSpeed = this.simSpeed === 0 ? 1 : 0;
       this.toolbar.setSpeedActive(this.simSpeed);
@@ -238,8 +295,10 @@ export class SandboxScene extends Phaser.Scene {
 
   _clampCamera() {
     const cam = this.cameras.main;
-    const maxScrollX = Math.max(0, CONFIG.GAME_WIDTH * (1 - 1 / cam.zoom));
-    const maxScrollY = Math.max(0, CONFIG.GAME_HEIGHT * (1 - 1 / cam.zoom));
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const maxScrollX = Math.max(0, w * (1 - 1 / cam.zoom));
+    const maxScrollY = Math.max(0, h * (1 - 1 / cam.zoom));
     cam.scrollX = Phaser.Math.Clamp(cam.scrollX, -maxScrollX * 0.5, maxScrollX * 0.5);
     cam.scrollY = Phaser.Math.Clamp(cam.scrollY, -maxScrollY * 0.5, maxScrollY * 0.5);
   }
@@ -273,7 +332,6 @@ export class SandboxScene extends Phaser.Scene {
     this.onCellsPainted(changed);
   }
 
-  // Hooks for ScenarioScene budget tracking
   canPaintCells() {
     return true;
   }
@@ -339,7 +397,6 @@ export class SandboxScene extends Phaser.Scene {
       this.personSpawnCooldown -= delta / 1000;
     }
 
-    // Fixed timestep simulation loop
     const dtSec = Math.min(0.1, delta / 1000) * this.simSpeed;
     this.accumulator += dtSec;
 
@@ -347,11 +404,9 @@ export class SandboxScene extends Phaser.Scene {
     while (this.accumulator >= CONFIG.FIXED_DT && steps < CONFIG.MAX_STEPS_PER_FRAME) {
       this.world.step();
 
-      // Trigger audio from simulation events
       if (this.world.soundFlags & 1) AudioManager.playSizzle();
       if (this.world.soundFlags & 2) AudioManager.playExplode();
 
-      // Apply explosion knockback to people
       for (let e = 0; e < this.world.explosionCount; e++) {
         const base = e * 3;
         const ex = this.world.explosions[base];
@@ -362,7 +417,6 @@ export class SandboxScene extends Phaser.Scene {
         }
       }
 
-      // Update villagers
       for (let i = this.people.length - 1; i >= 0; i--) {
         const p = this.people[i];
         const wasAlive = p.state !== PERSON_STATE.DEAD;
@@ -380,26 +434,22 @@ export class SandboxScene extends Phaser.Scene {
       steps++;
     }
 
-    // Render cellular automata grid
     this.world.renderToBuffer(this.uint32Pixels);
     this.ctx.putImageData(this.imgData, 0, 0);
     this.canvasTex.refresh();
 
-    // Render villagers
     this.entityGfx.clear();
     for (let i = 0; i < this.people.length; i++) {
-      this.people[i].draw(this.entityGfx, CONFIG.CELL_SCALE);
+      this.people[i].draw(this.entityGfx, this.worldScale);
     }
 
-    // Render brush cursor preview & update cursor info
     this._updateCursorPreview();
 
-    // Update top HUD counts
     let alive = 0;
     for (let i = 0; i < this.people.length; i++) {
       if (this.people[i].state !== PERSON_STATE.DEAD) alive++;
     }
-    this.popText.setText(`Alive: ${alive}  |  Dead: ${this.deadCount}`);
+    this.popText.setText(`Alive: ${alive}/${CONFIG.MAX_PEOPLE} | Dead: ${this.deadCount}`);
     if (this.settings.showFps) {
       this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
     }
@@ -410,21 +460,19 @@ export class SandboxScene extends Phaser.Scene {
   _updateCursorPreview() {
     this.cursorGfx.clear();
     const pointer = this.input.activePointer;
-    if (!pointer || pointer.y > CONFIG.GAME_HEIGHT - 108 || pointer.y < 36) return;
+    if (!pointer || pointer.y > this.scale.height - this.toolbarH || pointer.y < this.topHudH) return;
 
-    const wp = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const gx = Math.floor(wp.x / CONFIG.CELL_SCALE);
-    const gy = Math.floor(wp.y / CONFIG.CELL_SCALE);
+    const { gx, gy } = this._screenToGrid(pointer);
 
     if (this.world.inBounds(gx, gy)) {
       const cellId = this.world.getCell(gx, gy);
       const el = ElementRegistry.getById(cellId);
       const tempC = Math.round((this.world.getTemp(gx, gy) - 128) * 0.8 + 20);
-      this.cursorInfoText.setText(`${el.name}  (${tempC}°C)`);
+      this.cursorInfoText.setText(`${el.name} (${tempC}°C)`);
     }
 
-    const rPx = (this.selectedElement === ELEM.TOOL_PERSON ? 2 : this.brushSize) * CONFIG.CELL_SCALE;
+    const rPx = (this.selectedElement === ELEM.TOOL_PERSON ? 2 : this.brushSize) * this.worldScale;
     this.cursorGfx.lineStyle(1.5, 0xffffff, 0.7);
-    this.cursorGfx.strokeCircle(gx * CONFIG.CELL_SCALE, gy * CONFIG.CELL_SCALE, rPx);
+    this.cursorGfx.strokeCircle(gx * this.worldScale, gy * this.worldScale, rPx);
   }
 }
